@@ -1,0 +1,42 @@
+name: Gerar APK
+on: [push, workflow_dispatch]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Montar o projeto
+        run: |
+          zip="$(find . -name 'NexusLauncher-v*.zip' -not -path './.git/*' | sort -V | tail -1)"
+          rm -rf /tmp/zipsrc /tmp/proj && mkdir -p /tmp/zipsrc /tmp/proj
+          if [ -n "$zip" ]; then
+            echo "Zip usado: $zip"
+            unzip -oq "$zip" -d /tmp/zipsrc
+            src="$(find /tmp/zipsrc -name settings.gradle | awk '{print length, $0}' | sort -n | head -1 | cut -d' ' -f2-)"
+          else
+            echo "Sem zip: usando o código solto do repositório"
+            src="$(find . -name settings.gradle -not -path './.git/*' | awk '{print length, $0}' | sort -n | head -1 | cut -d' ' -f2-)"
+          fi
+          if [ -z "$src" ]; then echo "Não achei o projeto (settings.gradle)"; exit 1; fi
+          cp -a "$(dirname "$src")/." /tmp/proj/
+          echo "Projeto montado em /tmp/proj a partir de: $src"
+          ls /tmp/proj
+          echo "PROJECT_DIR=/tmp/proj" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - run: gradle -p "$PROJECT_DIR" assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nexus-launcher-apk
+          path: /tmp/proj/app/build/outputs/apk/debug/app-debug.apk
+          
